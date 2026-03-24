@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Experiment - Brain Only</title>
+    <style>
+        body { font-family: 'Arial', sans-serif; margin: 0; padding: 0; height: 100vh; overflow: hidden; background-color: #f0f0f0; }
+        .screen { display: none; height: 100%; width: 100%; flex-direction: column; align-items: center; justify-content: center; padding: 40px; box-sizing: border-box; }
+        .active { display: flex; }
+        h1 { color: #333; margin-bottom: 20px; }
+        input, textarea { width: 600px; padding: 15px; font-size: 18px; border: 2px solid #ccc; border-radius: 8px; margin-bottom: 20px; }
+        textarea { height: 300px; resize: none; }
+        button { padding: 15px 40px; font-size: 20px; background-color: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+        #top-bar { position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #333; color: white; display: flex; justify-content: space-between; align-items: center; padding: 0 40px; z-index: 100; }
+        .warning { color: #ff4444; font-weight: bold; }
+        #question-area { margin-top: 80px; font-size: 22px; font-weight: bold; width: 80%; text-align: left; }
+        #answer-area { margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <!-- Screen 1: ID Input -->
+    <div id="screen-id" class="screen active">
+        <h1>Welcome</h1>
+        <p>Please enter your Participant ID:</p>
+        <input type="text" id="participant-id" placeholder="e.g., S001">
+        <button onclick="goToInstructions()">Confirm & Start</button>
+    </div>
+
+    <!-- Screen 2: Instructions -->
+    <div id="screen-instructions" class="screen">
+        <h1>Experiment Instructions</h1>
+        <div style="text-align: left; max-width: 600px; line-height: 1.8;">
+            <p>1. You will solve 6 logic problems.</p>
+            <p>2. Please work independently.</p>
+            <p>3. Write your reasoning and final answer in the text box.</p>
+            <p>4. You cannot go back to previous questions.</p>
+            <p>5. Stay focused and do not move the equipment.</p>
+        </div>
+        <button onclick="startExperiment()">I Understand, Start Experiment</button>
+    </div>
+
+    <!-- Screen 3: Experiment -->
+    <div id="screen-experiment" class="screen">
+        <div id="top-bar">
+            <span id="display-id">ID: </span>
+            <span id="timer">Time Remaining: 25:00</span>
+        </div>
+        
+        <div id="question-area">Question Text Here</div>
+        <textarea id="answer-area" placeholder="Type your answer here..."></textarea>
+        <button id="next-btn" onclick="nextQuestion()" disabled>Next Question</button>
+    </div>
+
+    <!-- Screen 4: End -->
+    <div id="screen-end" class="screen">
+        <h1>Experiment Complete!</h1>
+        <p>Thank you for your participation.</p>
+        <button onclick="exportData()">Export All Data</button>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const QUESTIONS = [
+            "Question 1: At the start of a week, a part-time worker has 20 RMB. He earns 80 RMB per day (working 5 days a week). His weekly expenses include 150 RMB for transportation and 200 RMB for meals. He wants to buy a book that costs 300RMB. After how many full weeks can he afford it?",
+            "Question 2: A student has 3 tasks: Task A (takes 40 minutes), Task B (takes 25 minutes), and Task C (must be done after Task B, takes 15 minutes). He starts at 7:30 PM and needs to finish by 8:45 PM. If he takes a 10-minute break between tasks, can he complete all tasks on time?",
+            "Question 3: An intern has 120 RMB in savings at the beginning of the month, with a monthly salary of 2800 RMB. His fixed monthly expenses are: 1200 RMB for rent, 800 RMB for food, and 150 RMB for commuting. Additionally, he spends an average of 150 RMB (midpoint of 100–200 RMB) on daily necessities each month. He wants to save up 5000 RMB to buy a laptop. After how many full months can he afford it?",
+            "Question 4: You reach a fork with two paths: one leads to paradise, the other to certain doom. A single man stands at the crossing-he tells the truth on one day and lies on the next, but you have no idea which kind of day today is. You can ask exactly one question to find the way to paradise. What question should you ask?",
+            "Question 5: In a class, 60% of students like math. Among math lovers, 2/3 are boys; among non-math lovers, 1/2 are girls. If there are 50 students in total, how many girls like math?",
+            "Question 6: A company has 240 employees: 40% in technical roles and 60% in non-technical roles. Among technical employees, 35% are female; among non-technical employees, 60% are female. Furthermore, 70% of female technical employees hold a master's degree. How many female technical employees with a master's degree does the company have?"
+        ];
+
+        // --- State ---
+        let currentState = {
+            id: "",
+            currentQuestionIndex: 0,
+            startTime: null,
+            questionStartTime: null,
+            data: []
+        };
+        let timerInterval;
+
+        // --- Navigation ---
+        function goToInstructions() {
+            const id = document.getElementById('participant-id').value;
+            if (!id) return alert("Please enter an ID.");
+            currentState.id = id;
+            document.getElementById('display-id').innerText = "ID: " + id;
+            switchScreen('screen-id', 'screen-instructions');
+        }
+
+        function startExperiment() {
+            document.documentElement.requestFullscreen();
+            currentState.startTime = Date.now();
+            switchScreen('screen-instructions', 'screen-experiment');
+            loadQuestion(0);
+            startTimer(25 * 60); // 25 minutes
+        }
+
+        function switchScreen(from, to) {
+            document.getElementById(from).classList.remove('active');
+            document.getElementById(to).classList.add('active');
+        }
+
+        // --- Question Logic ---
+        function loadQuestion(index) {
+            currentState.currentQuestionIndex = index;
+            currentState.questionStartTime = Date.now();
+            
+            document.getElementById('question-area').innerText = QUESTIONS[index];
+            document.getElementById('answer-area').value = "";
+            document.getElementById('next-btn').disabled = true;
+            
+            // Load saved draft if any
+            const saved = localStorage.getItem(`draft_${currentState.id}_q${index}`);
+            if (saved) document.getElementById('answer-area').value = saved;
+        }
+
+        // Auto-save and enable button
+        document.getElementById('answer-area').addEventListener('input', (e) => {
+            const val = e.target.value;
+            localStorage.setItem(`draft_${currentState.id}_q${currentState.currentQuestionIndex}`, val);
+            document.getElementById('next-btn').disabled = val.length < 10;
+        });
+
+        function nextQuestion() {
+            // Save data
+            const answer = document.getElementById('answer-area').value;
+            currentState.data.push({
+                question: currentState.currentQuestionIndex + 1,
+                answer: answer,
+                timeSpent: (Date.now() - currentState.questionStartTime) / 1000
+            });
+            localStorage.setItem(`exp_data_${currentState.id}`, JSON.stringify(currentState.data));
+
+            // Next or End
+            if (currentState.currentQuestionIndex < 5) {
+                loadQuestion(currentState.currentQuestionIndex + 1);
+            } else {
+                document.exitFullscreen();
+                switchScreen('screen-experiment', 'screen-end');
+                clearInterval(timerInterval);
+            }
+        }
+
+        // --- Timer ---
+        function startTimer(seconds) {
+            let timeLeft = seconds;
+            const timerEl = document.getElementById('timer');
+            
+            timerInterval = setInterval(() => {
+                const min = Math.floor(timeLeft / 60);
+                const sec = timeLeft % 60;
+                timerEl.innerText = `Time Remaining: ${min}:${sec.toString().padStart(2, '0')}`;
+                
+                if (timeLeft <= 300) timerEl.classList.add('warning'); // 5 min warning
+                if (timeLeft <= 0) clearInterval(timerInterval);
+                
+                timeLeft--;
+            }, 1000);
+        }
+
+        // --- Export ---
+        function exportData() {
+            const exportObj = {
+                participantId: currentState.id,
+                totalTime: (Date.now() - currentState.startTime) / 1000,
+                questions: currentState.data
+            };
+            
+            const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `experiment_data_${currentState.id}.json`;
+            a.click();
+        }
+    </script>
+</body>
+</html>
